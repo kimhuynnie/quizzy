@@ -147,10 +147,21 @@ function Session({ set, onRestart }: { set: QuizSet; onRestart: () => void }) {
             {index + 1}/{questions.length}
           </span>
         </div>
+
         <MathText text={current.text} className="text-lg font-semibold leading-relaxed" />
-        <div role="radiogroup" aria-label={`Lựa chọn của câu ${current.number}`} className="grid gap-2">
+
+        <div
+          role="radiogroup"
+          aria-label={`Lựa chọn của câu ${current.number}`}
+          className="grid gap-2"
+        >
           {current.options.map((option) => {
             const chosen = responses[current.id] === option.key;
+            const hasAnswer = current.answer !== null;
+            const hasResponded = Boolean(responses[current.id]);
+            const isCorrectOption = hasResponded && hasAnswer && option.key === current.answer;
+            const isWrongChoice = chosen && hasAnswer && !isCorrectOption;
+
             return (
               <button
                 key={option.key}
@@ -161,24 +172,64 @@ function Session({ set, onRestart }: { set: QuizSet; onRestart: () => void }) {
                 onClick={() => setResponses((value) => ({ ...value, [current.id]: option.key }))}
                 className={cn(
                   "grid min-h-14 grid-cols-[auto_minmax(0,1fr)] items-center gap-3 rounded-2xl border-2 p-3 text-left transition-colors",
-                  chosen ? "border-primary bg-secondary" : "border-border bg-card hover:bg-accent",
+                  isCorrectOption && chosen && "border-success bg-success-soft",
+                  isWrongChoice && "border-destructive bg-destructive-soft",
+                  isCorrectOption && !chosen && "border-success/60 bg-success-soft/40",
+                  !hasAnswer && chosen && "border-primary bg-secondary",
+                  !chosen && !isCorrectOption && "border-border bg-card hover:bg-accent",
                 )}
               >
                 <span
                   className={cn(
                     "flex size-9 shrink-0 items-center justify-center rounded-full text-sm font-extrabold",
-                    chosen
-                      ? "bg-primary text-primary-foreground"
-                      : "bg-secondary text-secondary-foreground",
+                    isCorrectOption && "bg-success text-success-foreground",
+                    isWrongChoice && "bg-destructive text-destructive-foreground",
+                    !hasAnswer && chosen && "bg-primary text-primary-foreground",
+                    !chosen && !isCorrectOption && "bg-secondary text-secondary-foreground",
                   )}
                 >
-                  {option.key}
+                  {isCorrectOption ? (
+                    <Check className="size-4" />
+                  ) : isWrongChoice ? (
+                    <X className="size-4" />
+                  ) : (
+                    option.key
+                  )}
                 </span>
                 <MathText text={option.text} />
               </button>
             );
           })}
         </div>
+
+        {responses[current.id] ? (
+          <div
+            role="status"
+            className={cn(
+              "grid gap-2 rounded-2xl p-3 text-sm",
+              current.answer === null
+                ? "bg-muted text-muted-foreground"
+                : responses[current.id] === current.answer
+                  ? "bg-success-soft text-success"
+                  : "bg-destructive-soft text-destructive",
+            )}
+          >
+            <p className="font-bold">
+              {current.answer === null
+                ? "Câu này chưa có đáp án để chấm."
+                : responses[current.id] === current.answer
+                  ? "Chính xác! Bé chọn đúng rồi."
+                  : `Chưa chính xác. Đáp án đúng là ${current.answer}.`}
+            </p>
+
+            {current.explanation ? (
+              <div className="grid gap-1">
+                <p className="font-bold">Giải thích</p>
+                <MathText text={current.explanation} />
+              </div>
+            ) : null}
+          </div>
+        ) : null}
       </article>
 
       <section className="grid gap-2 rounded-3xl border bg-card p-4">
@@ -187,6 +238,7 @@ function Session({ set, onRestart }: { set: QuizSet; onRestart: () => void }) {
           {questions.map((question, position) => {
             const done = Boolean(responses[question.id]);
             const marked = flagged[question.id] === true;
+
             return (
               <button
                 key={question.id}
@@ -221,6 +273,7 @@ function Session({ set, onRestart }: { set: QuizSet; onRestart: () => void }) {
           >
             <ChevronLeft /> Câu trước
           </Button>
+
           <Button
             variant={isFlagged ? "default" : "outline"}
             size="icon"
@@ -230,6 +283,7 @@ function Session({ set, onRestart }: { set: QuizSet; onRestart: () => void }) {
           >
             <Flag />
           </Button>
+
           {isLast ? (
             <Button onClick={() => setConfirming(true)}>Nộp bài</Button>
           ) : (
@@ -251,6 +305,7 @@ function Session({ set, onRestart }: { set: QuizSet; onRestart: () => void }) {
               {flaggedCount > 0 ? ` Có ${flaggedCount} câu đang đánh dấu xem lại.` : ""}
             </AlertDialogDescription>
           </AlertDialogHeader>
+
           <AlertDialogFooter>
             <AlertDialogCancel>Làm tiếp</AlertDialogCancel>
             <AlertDialogAction
@@ -297,8 +352,10 @@ function Result({
     const status = result.statuses[question.id];
     return status === "wrong" || status === "unanswered";
   });
+
   const marked = questions.filter((question) => flagged[question.id]);
   const shown = filter === "wrong" ? missed : filter === "flagged" ? marked : questions;
+
   const filters: { id: ResultFilter; label: string; count: number }[] = [
     { id: "all", label: "Tất cả", count: questions.length },
     { id: "wrong", label: "Câu sai", count: missed.length },
@@ -312,24 +369,30 @@ function Result({
           {set.subject}
           {set.chapter ? ` · ${set.chapter}` : ""}
         </p>
+
         <h1 className="text-xl font-bold">Kết quả bài làm</h1>
+
         <p className="font-display text-6xl font-extrabold text-primary" data-testid="score">
           {result.score.toLocaleString("vi-VN")}
           <span className="text-2xl text-muted-foreground">/10</span>
         </p>
+
         <p className="font-bold" role="status">
           Đúng {result.correct}/{result.gradable} câu
         </p>
+
         <p className="text-sm text-muted-foreground">
           Sai {result.wrong} · Chưa làm {result.unanswered}
           {result.total > result.gradable
             ? ` · ${result.total - result.gradable} câu chưa có đáp án nên không tính điểm`
             : ""}
         </p>
+
         <div className="mt-2 grid w-full grid-cols-2 gap-2">
           <Button onClick={onRestart}>
             <RotateCcw /> Làm lại
           </Button>
+
           <Button asChild variant="secondary">
             <Link to="/bo-de/$setId" params={{ setId: set.id }}>
               Về bộ đề
@@ -366,6 +429,7 @@ function Result({
       {shown.map((question) => {
         const status = result.statuses[question.id] ?? "ungraded";
         const chosen = responses[question.id];
+
         return (
           <article
             key={question.id}
@@ -376,6 +440,7 @@ function Result({
               <span className="rounded-full bg-secondary px-3 py-1 text-sm font-extrabold text-secondary-foreground">
                 Câu {question.number}
               </span>
+
               <span
                 className={cn(
                   "inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-xs font-bold",
@@ -389,15 +454,19 @@ function Result({
                 {status === "wrong" ? <X className="size-3.5" /> : null}
                 {STATUS_LABEL[status]}
               </span>
+
               {flagged[question.id] ? (
                 <Flag className="size-4 fill-warning text-warning" aria-label="Đã đánh dấu" />
               ) : null}
             </div>
+
             <MathText text={question.text} className="font-semibold" />
+
             <ul className="grid gap-1.5">
               {question.options.map((option) => {
                 const correct = option.key === question.answer;
                 const wrongChoice = option.key === chosen && !correct && question.answer !== null;
+
                 return (
                   <li
                     key={option.key}
